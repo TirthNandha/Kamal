@@ -1,143 +1,144 @@
-import { useEffect, useState } from 'react'
-import { api, type AuthState, type Meta } from './api/client'
+import { useCallback, useEffect, useState } from 'react'
+import { api, type Action, type AuthState, type CommitmentView, type Meta } from './api/client'
+import ActivityFeed from './components/ActivityFeed'
+import ApprovalsTray from './components/ApprovalsTray'
+import CaptureBar from './components/CaptureBar'
+import CommitmentCard from './components/CommitmentCard'
+import Header from './components/Header'
+import RiskRadar from './components/RiskRadar'
 
-type Status = 'loading' | 'ok' | 'error'
-
-function StatusPill({ label, on }: { label: string; on: boolean }) {
+function TierStat({ label, count, cls }: { label: string; count: number; cls: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm ${
-        on
-          ? 'border-risk-green/40 bg-risk-green/10 text-risk-green'
-          : 'border-edge bg-panel-2 text-slate-400'
-      }`}
-    >
-      <span className={`h-2 w-2 rounded-full ${on ? 'bg-risk-green' : 'bg-slate-500'}`} />
-      {label}
-    </span>
+    <div className="flex-1 rounded-xl border border-edge bg-panel/70 p-3 text-center backdrop-blur">
+      <div className={`text-2xl font-bold ${cls}`}>{count}</div>
+      <div className="text-xs uppercase tracking-wider text-slate-500">{label}</div>
+    </div>
   )
 }
 
-const PHASES = [
-  ['0', 'Scaffold'],
-  ['1', 'Google plumbing'],
-  ['2', 'Watcher + Planner'],
-  ['3', 'Risk + Executor'],
-  ['4', 'Cockpit UI'],
-  ['5', 'Demo polish'],
-  ['6', 'Cloud Run'],
-]
-
 export default function App() {
-  const [status, setStatus] = useState<Status>('loading')
   const [meta, setMeta] = useState<Meta | null>(null)
   const [auth, setAuth] = useState<AuthState | null>(null)
+  const [items, setItems] = useState<CommitmentView[]>([])
+  const [actions, setActions] = useState<Action[]>([])
+  const [running, setRunning] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
 
-  useEffect(() => {
-    api
-      .meta()
-      .then((m) => {
-        setMeta(m)
-        setStatus('ok')
-      })
-      .catch(() => setStatus('error'))
-    api.me().then(setAuth).catch(() => setAuth(null))
+  const refresh = useCallback(async () => {
+    const [c, a] = await Promise.all([api.commitments(), api.actions()])
+    setItems(c.commitments)
+    setActions(a.actions)
   }, [])
 
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => {})
+    api.me().then(setAuth).catch(() => {})
+    refresh().catch(() => setNote('Could not reach the backend.'))
+  }, [refresh])
+
+  const withRunning = async (fn: () => Promise<unknown>, msg?: string) => {
+    setRunning(true)
+    setNote(msg ?? null)
+    try {
+      await fn()
+      await refresh()
+    } catch {
+      setNote('Something went wrong — the agents may be rate-limited; try again shortly.')
+    } finally {
+      setRunning(false)
+      setTimeout(() => setNote(null), 4000)
+    }
+  }
+
+  const runKamal = () => withRunning(() => api.run(), 'Kamal is scanning, planning, scoring, and acting…')
+  const seed = () => withRunning(() => api.seed(), 'Loading the demo scenario…')
+  const reset = () => withRunning(() => api.reset())
+  const captureText = (text: string) => withRunning(() => api.captureText(text), 'Reading your commitment…')
+  const captureDoc = (file: File) => withRunning(() => api.captureDocument(file), 'Extracting from document…')
+  const negotiate = (id: string) => withRunning(() => api.negotiate(id), 'Drafting an extension request…')
+
+  const act = async (id: string, kind: 'approve' | 'decline') => {
+    setBusyId(id)
+    try {
+      await (kind === 'approve' ? api.approve(id) : api.decline(id))
+      await refresh()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const counts = { red: 0, amber: 0, green: 0 }
+  for (const it of items) {
+    const tier = it.commitment.risk_tier
+    if (tier && tier in counts) counts[tier as keyof typeof counts]++
+  }
+  const sorted = [...items].sort(
+    (a, b) => (b.commitment.current_risk_score ?? 0) - (a.commitment.current_risk_score ?? 0),
+  )
+  const pendingCount = actions.filter((a) => a.status === 'proposed').length
+
   return (
-    <div className="mx-auto flex min-h-full max-w-5xl flex-col px-6 py-10">
-      {/* Header */}
-      <header className="flex items-center gap-3">
-        <img src="/kamal.svg" alt="Kamal" className="h-10 w-10" />
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Kamal</h1>
-          <p className="text-xs text-slate-400">autonomous chief-of-staff</p>
-        </div>
-        <div className="ml-auto text-xs text-slate-500">
-          {meta ? `v${meta.version} · ${meta.env}` : '—'}
-        </div>
-      </header>
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <Header meta={meta} auth={auth} onRun={runKamal} onSeed={seed} onReset={reset} running={running} />
 
-      {/* Hero */}
-      <section className="mt-16">
-        <p className="text-sm font-medium text-brand">Vibe2Ship · Coding Ninjas × Google for Developers</p>
-        <h2 className="mt-3 max-w-3xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-          Everyone builds reminders.
-          <br />
-          <span className="bg-gradient-to-r from-risk-green via-risk-amber to-risk-red bg-clip-text text-transparent">
-            Kamal executes.
-          </span>
-        </h2>
-        <p className="mt-5 max-w-2xl text-lg text-slate-300">
-          Kamal ingests your real commitments, scores each one&rsquo;s miss-probability, and
-          escalates from <span className="text-risk-green">nudge</span> →{' '}
-          <span className="text-risk-amber">draft</span> →{' '}
-          <span className="text-risk-red">do</span> as a deadline gets dangerous — taking real
-          action on your behalf.
-        </p>
-      </section>
+      {note && (
+        <div className="mt-4 rounded-lg border border-brand/30 bg-brand/10 px-4 py-2 text-sm text-brand">
+          {note}
+        </div>
+      )}
 
-      {/* Live backend status */}
-      <section className="mt-12 rounded-2xl border border-edge bg-panel/70 p-6 backdrop-blur">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            System status
+      {/* Tier summary */}
+      <div className="mt-5 flex gap-3">
+        <TierStat label="Red · danger" count={counts.red} cls="text-risk-red" />
+        <TierStat label="Amber · rising" count={counts.amber} cls="text-risk-amber" />
+        <TierStat label="Green · on track" count={counts.green} cls="text-risk-green" />
+        <TierStat label="Awaiting you" count={pendingCount} cls="text-brand" />
+      </div>
+
+      {/* Capture */}
+      <div className="mt-5">
+        <CaptureBar onText={captureText} onDocument={captureDoc} busy={running} />
+      </div>
+
+      {/* Radar */}
+      <div className="mt-5">
+        <RiskRadar items={items} />
+      </div>
+
+      {/* Main grid */}
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-5">
+        <section className="lg:col-span-3">
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
+            Today · {sorted.length} commitments
           </h3>
-          {status === 'loading' && <span className="text-sm text-slate-400">checking…</span>}
-          {status === 'error' && <span className="text-sm text-risk-red">backend unreachable</span>}
-          {status === 'ok' && <span className="text-sm text-risk-green">backend online</span>}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <StatusPill label="Backend" on={status === 'ok'} />
-          <StatusPill label="Gemini" on={!!meta?.gemini_configured} />
-          <StatusPill label="Google OAuth" on={!!meta?.oauth_configured} />
-          <StatusPill label="Demo mode" on={!!meta?.demo_mode} />
-          <StatusPill label={`Store: ${meta?.store_backend ?? '—'}`} on={!!meta} />
-        </div>
-
-        {/* Google account connection (Phase 1 plumbing) */}
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-edge pt-4">
-          {auth?.google_connected ? (
-            <span className="text-sm text-risk-green">
-              ✓ Connected as {auth.user?.email}
-            </span>
-          ) : meta?.oauth_configured ? (
-            <a
-              href={api.loginUrl()}
-              className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-ink transition hover:opacity-90"
-            >
-              Connect Google account
-            </a>
-          ) : (
-            <span className="text-sm text-slate-400">
-              Connect Google appears here once OAuth credentials are set (Phase 1 / Phase 6).
-            </span>
-          )}
-        </div>
-      </section>
-
-      {/* Phase roadmap */}
-      <section className="mt-8">
-        <div className="flex flex-wrap gap-2">
-          {PHASES.map(([n, label], i) => (
-            <div
-              key={n}
-              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
-                i === 0
-                  ? 'border-brand/40 bg-brand/10 text-brand'
-                  : 'border-edge bg-panel-2 text-slate-400'
-              }`}
-            >
-              <span className="font-mono text-xs opacity-70">P{n}</span>
-              {label}
+          {sorted.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-edge bg-panel/40 p-10 text-center text-sm text-slate-500">
+              Nothing tracked yet. Hit <span className="text-brand">Run Kamal</span> or{' '}
+              <span className="text-brand">Seed demo</span> to see it work.
             </div>
-          ))}
-        </div>
-      </section>
+          ) : (
+            <div className="space-y-3">
+              {sorted.map((it) => (
+                <CommitmentCard key={it.commitment.id} view={it} onNegotiate={negotiate} />
+              ))}
+            </div>
+          )}
+        </section>
 
-      <footer className="mt-auto pt-12 text-xs text-slate-500">
-        Built with Google Gemini · FastAPI · React. The shipped product&rsquo;s intelligence is
-        Google Gemini.
+        <aside className="space-y-5 lg:col-span-2">
+          <ApprovalsTray
+            actions={actions}
+            onApprove={(id) => act(id, 'approve')}
+            onDecline={(id) => act(id, 'decline')}
+            busyId={busyId}
+          />
+          <ActivityFeed actions={actions} />
+        </aside>
+      </div>
+
+      <footer className="mt-10 pb-6 text-center text-xs text-slate-600">
+        Built with Google Gemini · FastAPI · React · Cloud Run. The shipped product&rsquo;s intelligence is Google Gemini.
       </footer>
     </div>
   )

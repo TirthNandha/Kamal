@@ -134,10 +134,18 @@ export const api = {
   // commitments
   commitments: () => getJSON<{ commitments: CommitmentView[] }>('/commitments'),
   commitment: (id: string) => getJSON<CommitmentView>(`/commitments/${id}`),
+  negotiate: (id: string) => postJSON<Action>(`/commitments/${id}/negotiate`),
 
   // capture
   captureText: (text: string) => postJSON<{ commitments: CommitmentView[] }>('/capture/text', { text }),
   captureVoice: (text: string) => postJSON<{ commitments: CommitmentView[] }>('/capture/voice', { text }),
+  captureDocument: async (file: File): Promise<{ commitments: CommitmentView[] }> => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await fetch(`${BASE}/capture/document`, { method: 'POST', credentials: 'include', body: fd })
+    if (!res.ok) throw new Error(`document capture failed: ${res.status}`)
+    return res.json()
+  },
 
   // agents / orchestrator
   run: () => postJSON<RunSummary>('/agents/run'),
