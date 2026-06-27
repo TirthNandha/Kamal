@@ -6,7 +6,7 @@ agent, which extracts commitments via Gemini.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from app.agents import watcher
@@ -14,6 +14,7 @@ from app.logging_config import get_logger
 from app.models import CommitmentSource
 from app.runtime import resolve_user
 from app.tools.document_tools import extract_from_document
+from app.tools.voice_tools import transcribe_voice
 from app.views import commitment_view
 
 log = get_logger("routes.capture")
@@ -41,6 +42,20 @@ def capture_voice(request: Request, body: TextCapture) -> dict:
     user = resolve_user(request)
     commitments = watcher.from_text(user, body.text, source=CommitmentSource.VOICE)
     return {"commitments": [commitment_view(c) for c in commitments]}
+
+
+@router.post("/voice-audio")
+async def capture_voice_audio(
+    request: Request, file: UploadFile = File(...), encoding: str = Form("WEBM_OPUS")
+) -> dict:
+    """Transcribe an uploaded audio clip via Google Speech-to-Text, then extract."""
+    user = resolve_user(request)
+    audio = await file.read()
+    result = transcribe_voice(audio, encoding=encoding)
+    if not result.get("ok") or not result.get("transcript"):
+        raise HTTPException(status_code=502, detail=result.get("error", "transcription failed"))
+    commitments = watcher.from_text(user, result["transcript"], source=CommitmentSource.VOICE)
+    return {"transcript": result["transcript"], "commitments": [commitment_view(c) for c in commitments]}
 
 
 @router.post("/document")

@@ -87,7 +87,12 @@ export default function RiskRadar({ items }: { items: CommitmentView[] }) {
           const r = Math.max(6, Math.min(16, Math.sqrt(it.commitment.estimated_effort_minutes) * 0.7))
           return (
             <g key={it.commitment.id} className="transition-all duration-700">
-              {tier === 'red' && <circle cx={cx} cy={cy} r={r + 6} fill={TIER_HEX[tier]} opacity={0.18} className="animate-ping" />}
+              {tier === 'red' && (
+                <circle cx={cx} cy={cy} r={r} fill="none" stroke={TIER_HEX.red} strokeWidth={2}>
+                  <animate attributeName="r" values={`${r};${r + 14}`} dur="1.6s" repeatCount="indefinite" />
+                  <animate attributeName="opacity" values="0.55;0" dur="1.6s" repeatCount="indefinite" />
+                </circle>
+              )}
               <circle cx={cx} cy={cy} r={r} fill={TIER_HEX[tier]} opacity={0.9} stroke="#0b1220" strokeWidth={1.5}>
                 <title>
                   {it.commitment.title} — {Math.round(score)}/100 ({tier})

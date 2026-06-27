@@ -80,6 +80,23 @@ locally and Cloud Run env / Secret Manager in prod. Nothing is hardcoded. See `.
 unavailable, it falls back to the in-memory store and logs a warning — local dev and the demo
 never break.
 
+## Resilience & graceful degradation
+
+Kamal is built to keep working when its dependencies don't:
+
+- **Gemini quota.** The free Gemini tier has a daily request cap. `app/gemini/function_calling.py`
+  adds a client-side throttle, bounded 429 backoff, and a **circuit breaker** (after a rate-limit
+  exhaustion, calls fail fast for a cooldown window, then auto-resume).
+- **Canned demo fallback.** For the demo user, if Gemini is unavailable, the Watcher/Planner/Executor
+  fall back to pre-baked LLM outputs in `app/demo/canned.py`. The *deterministic* parts — the
+  Planner's scheduler and the Risk engine — still run for real over that data, so the demo exercises
+  the genuine pipeline and the killer demo always lands.
+- **Offline tools.** Every Google-API tool returns a simulated result when no account is connected,
+  so the full agent loop runs end-to-end in demo mode without touching anyone's real data.
+- **Voice.** The cockpit mic uses the browser Web Speech API for instant feedback; an alternate
+  server path (`tools/voice_tools.py`, `/api/capture/voice-audio`) uses Google Cloud Speech-to-Text
+  for uploaded audio and degrades cleanly if the API/credentials are absent.
+
 ## Frontend
 
 React + Vite + TypeScript + Tailwind v4. The cockpit (built in Phase 4): **Today Cockpit**, the

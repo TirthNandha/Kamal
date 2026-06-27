@@ -116,19 +116,38 @@ docker run -p 8080:8080 --env-file .env kamal
 Full step-by-step instructions are added in **Phase 6** (project + billing, enabling APIs, the
 Gemini key, OAuth consent screen + redirect URIs, Secret Manager, and `./deploy.sh`).
 
+## Demo
+
+```bash
+bash scripts/dev.sh          # start the app, open http://localhost:5173
+# then click "Seed demo" (or "Run Kamal") in the cockpit
+```
+
+Or run the narrated end-to-end demo in the terminal:
+
+```bash
+backend/.venv/bin/python scripts/demo.py
+```
+
+**Resilience built in:** the free Gemini tier has a daily request quota. Kamal throttles
+calls, backs off on rate limits with a circuit breaker, and — for the demo user — falls back to
+**pre-baked LLM outputs** if the quota is exhausted, so the killer demo *always* runs end-to-end.
+Crucially, the deterministic parts (the Planner's scheduler and the Risk engine) still run for
+real over that data. When quota is healthy, the identical pipeline uses live Gemini.
+
 ## Status
 
-Built in phases — see the [build plan](#). Currently: **Phase 0 (scaffold) complete.**
+Built in phases. Core product complete; deployment guide in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 | Phase | Scope | Status |
 |------:|-------|:------:|
 | 0 | Scaffold (FastAPI + Vite + Docker + config) | ✅ |
-| 1 | Google plumbing (OAuth, Gmail/Calendar, Firestore, Gemini round-trip) | ⏳ |
-| 2 | Watcher + Planner | ⏳ |
-| 3 | Risk Monitor + Executor | ⏳ |
-| 4 | Negotiator + Cockpit UI | ⏳ |
-| 5 | Polish + demo mode | ⏳ |
-| 6 | Cloud Run deploy | ⏳ |
+| 1 | Google plumbing (OAuth, Gmail/Calendar, Firestore, Gemini function-calling) | ✅ |
+| 2 | Watcher + Planner | ✅ |
+| 3 | Risk Engine + Executor + Orchestrator | ✅ |
+| 4 | Negotiator + Cockpit UI | ✅ |
+| 5 | Polish + demo mode + Speech-to-Text | ✅ |
+| 6 | Cloud Run deploy | ✅ (see DEPLOYMENT.md) |
 
 ## Credits
 
