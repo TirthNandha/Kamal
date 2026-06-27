@@ -20,6 +20,7 @@ class MemoryStore(Store):
         self._plans: dict[str, Plan] = {}  # keyed by commitment_id
         self._actions: dict[str, Action] = {}
         self._risk: dict[str, list[RiskScore]] = {}  # commitment_id -> scores
+        self._credentials: dict[str, str] = {}  # user_id -> encrypted blob
 
     # ---- Users ----
     def save_user(self, user: User) -> User:
@@ -80,6 +81,16 @@ class MemoryStore(Store):
 
     def list_risk_history(self, commitment_id: str) -> list[RiskScore]:
         return list(self._risk.get(commitment_id, []))
+
+    # ---- OAuth credentials ----
+    def save_credentials(self, user_id: str, encrypted_blob: str) -> None:
+        self._credentials[user_id] = encrypted_blob
+
+    def get_credentials(self, user_id: str) -> str | None:
+        return self._credentials.get(user_id)
+
+    def delete_credentials(self, user_id: str) -> None:
+        self._credentials.pop(user_id, None)
 
     # ---- Lifecycle ----
     def reset_user_data(self, user_id: str) -> None:

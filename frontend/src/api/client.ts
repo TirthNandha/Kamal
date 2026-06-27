@@ -13,6 +13,13 @@ export interface Meta {
   store_backend: string
 }
 
+export interface AuthState {
+  authenticated: boolean
+  user: { id: string; email: string; name: string } | null
+  google_connected: boolean
+  oauth_configured?: boolean
+}
+
 async function getJSON<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { credentials: 'include' })
   if (!res.ok) throw new Error(`${path} failed: ${res.status}`)
@@ -22,4 +29,7 @@ async function getJSON<T>(path: string): Promise<T> {
 export const api = {
   meta: () => getJSON<Meta>('/meta'),
   health: () => getJSON<{ status: string }>('/health'),
+  me: () => getJSON<AuthState>('/auth/me'),
+  // Full-page navigation (OAuth redirect can't be an XHR).
+  loginUrl: () => '/api/auth/login',
 }

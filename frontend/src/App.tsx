@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type Meta } from './api/client'
+import { api, type AuthState, type Meta } from './api/client'
 
 type Status = 'loading' | 'ok' | 'error'
 
@@ -31,6 +31,7 @@ const PHASES = [
 export default function App() {
   const [status, setStatus] = useState<Status>('loading')
   const [meta, setMeta] = useState<Meta | null>(null)
+  const [auth, setAuth] = useState<AuthState | null>(null)
 
   useEffect(() => {
     api
@@ -40,6 +41,7 @@ export default function App() {
         setStatus('ok')
       })
       .catch(() => setStatus('error'))
+    api.me().then(setAuth).catch(() => setAuth(null))
   }, [])
 
   return (
@@ -92,10 +94,26 @@ export default function App() {
           <StatusPill label="Demo mode" on={!!meta?.demo_mode} />
           <StatusPill label={`Store: ${meta?.store_backend ?? '—'}`} on={!!meta} />
         </div>
-        <p className="mt-4 text-sm text-slate-400">
-          Phase 0 scaffold is live. Gemini &amp; OAuth light up once their keys are configured in
-          the next phases.
-        </p>
+
+        {/* Google account connection (Phase 1 plumbing) */}
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-edge pt-4">
+          {auth?.google_connected ? (
+            <span className="text-sm text-risk-green">
+              ✓ Connected as {auth.user?.email}
+            </span>
+          ) : meta?.oauth_configured ? (
+            <a
+              href={api.loginUrl()}
+              className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-ink transition hover:opacity-90"
+            >
+              Connect Google account
+            </a>
+          ) : (
+            <span className="text-sm text-slate-400">
+              Connect Google appears here once OAuth credentials are set (Phase 1 / Phase 6).
+            </span>
+          )}
+        </div>
       </section>
 
       {/* Phase roadmap */}

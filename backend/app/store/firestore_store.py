@@ -24,6 +24,7 @@ COMMITMENTS = "commitments"
 PLANS = "plans"  # doc id == commitment_id
 ACTIONS = "actions"
 RISK = "risk_history"
+CREDENTIALS = "oauth_credentials"  # doc id == user_id, holds the encrypted blob
 
 
 class FirestoreStore(Store):
@@ -109,6 +110,17 @@ class FirestoreStore(Store):
         docs = self._db.collection(RISK).where("commitment_id", "==", commitment_id).stream()
         items = [RiskScore.model_validate(d.to_dict()) for d in docs]
         return sorted(items, key=lambda s: s.computed_at)
+
+    # ---- OAuth credentials ----
+    def save_credentials(self, user_id: str, encrypted_blob: str) -> None:
+        self._db.collection(CREDENTIALS).document(user_id).set({"blob": encrypted_blob})
+
+    def get_credentials(self, user_id: str) -> str | None:
+        doc = self._db.collection(CREDENTIALS).document(user_id).get()
+        return doc.to_dict().get("blob") if doc.exists else None
+
+    def delete_credentials(self, user_id: str) -> None:
+        self._db.collection(CREDENTIALS).document(user_id).delete()
 
     # ---- Lifecycle ----
     def reset_user_data(self, user_id: str) -> None:

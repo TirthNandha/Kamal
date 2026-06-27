@@ -67,6 +67,16 @@ class Store(ABC):
     @abstractmethod
     def list_risk_history(self, commitment_id: str) -> list[RiskScore]: ...
 
+    # ---- OAuth credentials (stored as an opaque encrypted blob per user) ----
+    @abstractmethod
+    def save_credentials(self, user_id: str, encrypted_blob: str) -> None: ...
+
+    @abstractmethod
+    def get_credentials(self, user_id: str) -> str | None: ...
+
+    @abstractmethod
+    def delete_credentials(self, user_id: str) -> None: ...
+
     # ---- Lifecycle ----
     @abstractmethod
     def reset_user_data(self, user_id: str) -> None:
