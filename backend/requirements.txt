@@ -1,0 +1,36 @@
+# ============================================================================
+# Kamal backend dependencies (Python 3.12)
+# Pinned to recent, known-good majors. See CREDITS.md for attribution.
+# ============================================================================
+
+# --- Web framework ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20       # multipart form / file uploads (doc + voice capture)
+itsdangerous==2.2.0            # signed session cookies (Starlette SessionMiddleware)
+
+# --- Config & validation ---
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+
+# --- Google Gemini (the product's brain) ---
+google-genai==1.38.0
+
+# --- Google OAuth + Workspace APIs (Gmail, Calendar, Tasks, Drive) ---
+google-auth==2.37.0
+google-auth-oauthlib==1.2.1
+google-auth-httplib2==0.2.0
+google-api-python-client==2.157.0
+
+# --- Google Cloud services (used in prod; imported lazily so local dev w/o GCP works) ---
+google-cloud-firestore==2.20.0
+google-cloud-speech==2.30.0
+
+# --- Security & utilities ---
+cryptography==44.0.0           # Fernet encryption of OAuth tokens at rest
+httpx==0.28.1
+pypdf==5.1.0                   # text extraction from uploaded PDF documents
+
+# --- Tests ---
+pytest==8.3.4

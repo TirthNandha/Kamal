@@ -1,0 +1,45 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Node / frontend ----
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# ---- Built frontend copied into backend for single-container serving ----
+backend/app/static/
+
+# ---- Env & secrets (NEVER commit these) ----
+.env
+.env.*
+!.env.example
+*.local
+client_secret*.json
+service-account*.json
+*service_account*.json
+token*.json
+credentials.json
+*.pem
+.secrets/
+
+# ---- Local data / store ----
+backend/.localstore/
+*.sqlite3
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

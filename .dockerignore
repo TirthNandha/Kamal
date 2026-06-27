@@ -1,0 +1,35 @@
+# Keep the build context small and never ship secrets or local artifacts.
+**/__pycache__/
+**/*.py[cod]
+backend/.venv/
+backend/.localstore/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+backend/app/static/
+
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+*.local
+client_secret*.json
+service-account*.json
+token*.json
+credentials.json
+*.pem
+
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Docs/scripts not needed inside the image
+*.md
+plans/
