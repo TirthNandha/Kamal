@@ -15,6 +15,9 @@ Google technology: Google Gemini API (function calling + structured JSON output)
 from __future__ import annotations
 
 import json
+import re
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,6 +26,76 @@ from app.logging_config import get_logger
 from app.tools.base import ToolRegistry
 
 log = get_logger("gemini.loop")
+
+# ---- Client-side throttle + 429 backoff --------------------------------- #
+# The Gemini free tier enforces a low requests-per-minute cap. A full
+# Orchestrator cycle makes several calls in quick succession, so we (a) space
+# calls out by a minimum interval and (b) on a 429, sleep the server-suggested
+# delay and retry. This keeps the live demo reliable on the free tier.
+_MIN_INTERVAL_S = 1.1
+_MAX_RETRIES = 2
+_MAX_BACKOFF_S = 6.0
+_COOLDOWN_S = 90.0  # after a rate-limit exhaustion, skip Gemini (→ fallbacks) this long
+_throttle_lock = threading.Lock()
+_last_call_at = [0.0]
+_cooldown_until = [0.0]
+
+
+class GeminiUnavailable(RuntimeError):
+    """Raised when Gemini is rate-limited/cooling down so callers fall back fast."""
+
+
+def gemini_cooling_down() -> bool:
+    return time.monotonic() < _cooldown_until[0]
+
+
+def _throttle() -> None:
+    with _throttle_lock:
+        wait = _MIN_INTERVAL_S - (time.monotonic() - _last_call_at[0])
+        if wait > 0:
+            time.sleep(wait)
+        _last_call_at[0] = time.monotonic()
+
+
+def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
+    """Server-suggested delay, capped so the first failure trips the breaker fast."""
+    match = re.search(r"retry in ([\d.]+)s", str(exc), re.IGNORECASE)
+    if match:
+        return min(float(match.group(1)), _MAX_BACKOFF_S)
+    return min(3.0 * (attempt + 1), _MAX_BACKOFF_S)
+
+
+def generate_content(*, model: str, contents, config):
+    """Gemini call with throttling, bounded 429 backoff, and a circuit breaker.
+
+    The breaker means only the *first* call after quota exhaustion pays the retry
+    cost; subsequent calls fail instantly (→ canned fallbacks) until cooldown ends,
+    after which live calls auto-resume.
+    """
+    if gemini_cooling_down():
+        raise GeminiUnavailable("Gemini is cooling down after a rate limit.")
+
+    client = get_client()
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_RETRIES):
+        _throttle()
+        try:
+            return client.models.generate_content(model=model, contents=contents, config=config)
+        except Exception as exc:  # noqa: BLE001
+            if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+                last_exc = exc
+                if attempt < _MAX_RETRIES - 1:
+                    delay = _retry_delay_seconds(exc, attempt)
+                    log.warning("Gemini 429; backing off %.1fs (attempt %d/%d)", delay, attempt + 1, _MAX_RETRIES)
+                    time.sleep(delay)
+                    continue
+                break
+            raise
+    # Exhausted retries on a rate limit → open the breaker so the rest of the
+    # cycle falls back immediately instead of each call re-paying the cost.
+    _cooldown_until[0] = time.monotonic() + _COOLDOWN_S
+    log.warning("Gemini rate-limited; opening %.0fs cooldown (using fallbacks).", _COOLDOWN_S)
+    raise GeminiUnavailable(str(last_exc))
 
 # JSON-Schema "type" -> Gemini Type enum name.
 _TYPE_MAP = {
@@ -90,7 +163,6 @@ def run_tool_loop(
     """
     from google.genai import types
 
-    client = get_client()
     model = model_name(tier)
 
     declarations = [
@@ -112,7 +184,7 @@ def run_tool_loop(
     calls: list[ToolCall] = []
 
     for step in range(1, max_steps + 1):
-        response = client.models.generate_content(model=model, contents=contents, config=config)
+        response = generate_content(model=model, contents=contents, config=config)
         candidate = response.candidates[0]
         parts = candidate.content.parts or []
         function_calls = [p.function_call for p in parts if getattr(p, "function_call", None)]
@@ -146,13 +218,10 @@ def generate_text(
     """One-shot text generation (no tools)."""
     from google.genai import types
 
-    client = get_client()
     config = types.GenerateContentConfig(
         system_instruction=system_instruction, temperature=temperature
     )
-    response = client.models.generate_content(
-        model=model_name(tier), contents=prompt, config=config
-    )
+    response = generate_content(model=model_name(tier), contents=prompt, config=config)
     return response.text or ""
 
 
@@ -171,16 +240,13 @@ def generate_json(
     """
     from google.genai import types
 
-    client = get_client()
     config = types.GenerateContentConfig(
         system_instruction=system_instruction,
         temperature=temperature,
         response_mime_type="application/json",
         response_schema=response_schema,
     )
-    response = client.models.generate_content(
-        model=model_name(tier), contents=prompt, config=config
-    )
+    response = generate_content(model=model_name(tier), contents=prompt, config=config)
     parsed = getattr(response, "parsed", None)
     if parsed is not None:
         return parsed

@@ -6,8 +6,9 @@ Phase 3 extends this with risk scoring and the full Orchestrator run.
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
-from app.agents import planner, watcher
+from app.agents import orchestrator, planner, risk_monitor, watcher
 from app.logging_config import get_logger
 from app.runtime import resolve_user
 from app.store import get_store
@@ -15,6 +16,10 @@ from app.views import commitment_view
 
 log = get_logger("routes.agents")
 router = APIRouter(prefix="/agents", tags=["agents"])
+
+
+class AskRequest(BaseModel):
+    message: str
 
 
 @router.post("/scan-gmail")
@@ -36,3 +41,32 @@ def plan_all(request: Request) -> dict:
             planner.plan_commitment(user, commitment)
             planned += 1
     return {"planned": planned}
+
+
+@router.post("/run")
+def run_full(request: Request) -> dict:
+    """Full autonomous cycle: ingest → plan → score → escalate."""
+    user = resolve_user(request)
+    return orchestrator.run_full(user)
+
+
+@router.post("/cycle")
+def run_cycle(request: Request) -> dict:
+    """Re-score existing commitments and escalate (monitoring pass, no new ingest)."""
+    user = resolve_user(request)
+    return orchestrator.run_cycle(user)
+
+
+@router.post("/assess")
+def assess(request: Request) -> dict:
+    """Re-score risk for every commitment without taking actions."""
+    user = resolve_user(request)
+    scores = risk_monitor.assess_all(user)
+    return {"assessed": len(scores), "scores": [s.model_dump(mode="json") for s in scores]}
+
+
+@router.post("/ask")
+def ask(request: Request, body: AskRequest) -> dict:
+    """Ask Kamal — Gemini autonomously uses the read toolbelt to answer."""
+    user = resolve_user(request)
+    return orchestrator.run_autonomous(user, body.message)

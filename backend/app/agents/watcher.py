@@ -67,32 +67,52 @@ def _to_commitment(user: User, ex: ExtractedCommitment, source: CommitmentSource
     )
 
 
-def _extract(user: User, content: str, source: CommitmentSource, *, min_confidence: float = 0.45) -> list[Commitment]:
-    if not gemini_available():
-        log.warning("Gemini not configured; Watcher cannot extract commitments.")
-        return []
+def _extract(
+    user: User,
+    content: str,
+    source: CommitmentSource,
+    *,
+    min_confidence: float = 0.45,
+    fallback: ExtractionResult | None = None,
+) -> list[Commitment]:
+    result: ExtractionResult | None = None
+    if gemini_available():
+        prompt = (
+            f"Current time (UTC): {utcnow().isoformat()}\n"
+            f"User timezone: {user.timezone}\n\n"
+            f"Extract all genuine commitments from the following {source.value} content. "
+            f"Return every candidate with is_commitment set appropriately.\n\n"
+            f"=== CONTENT ===\n{content}"
+        )
+        try:
+            result = generate_json(
+                prompt=prompt,
+                response_schema=ExtractionResult,
+                tier="fast",
+                system_instruction=_SYSTEM,
+            )
+        except Exception as exc:  # noqa: BLE001 - rate limit / quota / transient
+            log.warning("Watcher extraction via Gemini failed: %s", exc)
 
-    prompt = (
-        f"Current time (UTC): {utcnow().isoformat()}\n"
-        f"User timezone: {user.timezone}\n\n"
-        f"Extract all genuine commitments from the following {source.value} content. "
-        f"Return every candidate with is_commitment set appropriately.\n\n"
-        f"=== CONTENT ===\n{content}"
-    )
-    result: ExtractionResult = generate_json(
-        prompt=prompt,
-        response_schema=ExtractionResult,
-        tier="fast",
-        system_instruction=_SYSTEM,
-    )
+    if result is None:
+        if fallback is not None:
+            log.info("Watcher using canned demo extraction (Gemini unavailable).")
+            result = fallback
+        else:
+            return []
 
     store = get_store()
+    # Dedupe against commitments already ingested from the same source item.
+    existing_refs = {c.source_ref for c in store.list_commitments(user.id) if c.source_ref}
     saved: list[Commitment] = []
     for ex in result.commitments:
         if not ex.is_commitment or ex.confidence < min_confidence:
             continue
+        if ex.source_ref and ex.source_ref in existing_refs:
+            continue
         commitment = _to_commitment(user, ex, source)
         store.save_commitment(commitment)
+        existing_refs.add(ex.source_ref)
         saved.append(commitment)
     log.info(
         "Watcher extracted %d commitment(s) from %s (of %d candidates)",
@@ -115,7 +135,14 @@ def scan_inbox(user: User, max_results: int = 10) -> list[Commitment]:
             f"Date: {m.get('date','')}\nSubject: {m['subject']}\n{m['body']}"
         )
     content = "\n\n---\n\n".join(blocks)
-    return _extract(user, content, CommitmentSource.GMAIL)
+    # For the demo user, fall back to canned commitments if Gemini is unavailable
+    # (e.g. free-tier daily quota exhausted) so the killer demo always populates.
+    fallback = None
+    if user.is_demo:
+        from app.demo.canned import canned_extraction
+
+        fallback = canned_extraction()
+    return _extract(user, content, CommitmentSource.GMAIL, fallback=fallback)
 
 
 def from_text(user: User, text: str, source: CommitmentSource = CommitmentSource.MANUAL) -> list[Commitment]:

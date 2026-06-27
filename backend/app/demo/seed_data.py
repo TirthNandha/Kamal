@@ -40,13 +40,6 @@ def _local(now_local: datetime, day_offset: int, hour: int, minute: int = 0) -> 
     return base
 
 
-def _next_weekday(now_local: datetime, weekday: int) -> datetime:
-    """Return the next occurrence of ``weekday`` (0=Mon) at the same date (time set later)."""
-    days_ahead = (weekday - now_local.weekday()) % 7
-    days_ahead = days_ahead or 7  # always in the future
-    return now_local + timedelta(days=days_ahead)
-
-
 def demo_gmail_messages(now_utc: datetime | None = None) -> list[dict]:
     """Seeded inbox. Message #1 hides the killer-demo commitment.
 
@@ -55,39 +48,41 @@ def demo_gmail_messages(now_utc: datetime | None = None) -> list[dict]:
     tz = ZoneInfo(DEMO_TZ)
     now_local = (now_utc or datetime.now(tz)).astimezone(tz)
 
-    thursday = _next_weekday(now_local, 3)  # next Thursday
     tomorrow = now_local + timedelta(days=1)
+    in_three_days = now_local + timedelta(days=3)
 
     return [
         {
-            # 🎯 The buried commitment — never logged anywhere.
+            # 🎯 The buried commitment — never logged anywhere, and now urgent.
             "id": "msg_investor_followup",
             "from": "Priya Nair",
             "from_email": "priya@elevate.vc",
-            "subject": "Great connecting — next steps",
-            "date": (now_local - timedelta(hours=20)).isoformat(),
+            "subject": "Timeline moved up — materials by tomorrow EOD?",
+            "date": (now_local - timedelta(hours=6)).isoformat(),
             "body": (
-                "Hi,\n\nReally enjoyed the conversation today — the team is excited about what "
-                "you're building. To take this to our investment committee, could you send over "
-                "two things by Thursday EOD (5pm):\n\n"
+                "Hi,\n\nReally enjoyed our conversation — the team is excited about what you're "
+                "building. Quick but important update: our investment committee got pulled forward, "
+                "so I now need your materials by END OF DAY TOMORROW (6pm) to circulate to the "
+                "partners before the meeting:\n\n"
                 "  1. Your updated financial model (3-year projection), and\n"
-                "  2. A one-page traction summary (MRR, growth, logos).\n\n"
-                "We circulate materials to the partners on Friday morning ahead of Monday's IC, "
-                "so Thursday is a hard cutoff. Looking forward to it!\n\nBest,\nPriya\nElevate Ventures"
+                "  2. A one-page traction summary (MRR, growth rate, key logos).\n\n"
+                "I know it's tight — this is a hard cutoff on our side. Really looking forward to "
+                "championing this internally. Thank you!\n\nBest,\nPriya\nElevate Ventures"
             ),
-            "deadline_hint": thursday.replace(hour=17, minute=0).isoformat(),
+            # High-importance stakeholder, ~1 day out, ~4h of work → Red tier.
+            "deadline_hint": tomorrow.replace(hour=18, minute=0).isoformat(),
         },
         {
             "id": "msg_pr_review",
             "from": "Arjun (Eng)",
             "from_email": "arjun@yourstartup.com",
-            "subject": "Can you review PR #482 before standup?",
+            "subject": "Review PR #482 when you get a chance",
             "date": (now_local - timedelta(hours=3)).isoformat(),
             "body": (
-                "Hey, I opened PR #482 for the billing refactor. Could you review it before "
-                "tomorrow's standup so we can merge and unblock QA? Should take ~30-45 min. Thanks!"
+                "Hey, I opened PR #482 for the billing refactor. Could you review it in the next "
+                "couple of days so we can merge and unblock QA? Should take ~30-45 min. Thanks!"
             ),
-            "deadline_hint": tomorrow.replace(hour=10, minute=0).isoformat(),
+            "deadline_hint": in_three_days.replace(hour=12, minute=0).isoformat(),
         },
         {
             "id": "msg_invoice",

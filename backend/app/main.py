@@ -23,6 +23,7 @@ from app import __version__
 from app.config import STATIC_DIR, settings
 from app.logging_config import configure_logging, get_logger
 from app.routes import (
+    actions_routes,
     agents_routes,
     auth_routes,
     capture_routes,
@@ -78,6 +79,7 @@ app.include_router(auth_routes.router, prefix="/api")
 app.include_router(commitments_routes.router, prefix="/api")
 app.include_router(capture_routes.router, prefix="/api")
 app.include_router(agents_routes.router, prefix="/api")
+app.include_router(actions_routes.router, prefix="/api")
 app.include_router(demo_routes.router, prefix="/api")
 
 

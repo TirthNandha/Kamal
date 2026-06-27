@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from app.agents import planner, watcher
+from app.agents import orchestrator
 from app.demo.seed_data import DEMO_USER_ID, get_demo_user
 from app.logging_config import get_logger
 from app.runtime import resolve_user
@@ -21,22 +21,14 @@ router = APIRouter(prefix="/demo", tags=["demo"])
 
 @router.post("/seed")
 def seed(request: Request) -> dict:
-    """Populate the current (or demo) user with extracted + planned commitments."""
+    """Run the full autonomous cycle for the killer demo (ingest→plan→score→escalate)."""
     # Prefer the logged-in user; otherwise use the demo user.
     user = resolve_user(request)
-    store = get_store()
-    store.reset_user_data(user.id)
-
-    commitments = watcher.scan_inbox(user)
-    for commitment in commitments:
-        planner.plan_commitment(user, commitment)
-
-    log.info("Demo seeded for user %s: %d commitments", user.id, len(commitments))
-    return {
-        "user_id": user.id,
-        "commitments_created": len(commitments),
-        "titles": [c.title for c in commitments],
-    }
+    get_store().reset_user_data(user.id)
+    summary = orchestrator.run_full(user)
+    summary["user_id"] = user.id
+    log.info("Demo seeded for user %s: %s", user.id, summary["by_tier"])
+    return summary
 
 
 @router.post("/reset")

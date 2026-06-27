@@ -147,7 +147,7 @@ class RiskScore(BaseModel):
     user_id: str
     score: float = Field(ge=0, le=100)
     tier: RiskTier
-    factors: dict[str, float] = Field(default_factory=dict)
+    factors: dict = Field(default_factory=dict)  # nested: components + weights + inputs
     rationale: str = ""
     computed_at: datetime = Field(default_factory=utcnow)
 

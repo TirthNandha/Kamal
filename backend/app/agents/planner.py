@@ -38,21 +38,33 @@ _SYSTEM = (
 
 
 def _decompose(commitment: Commitment) -> PlanResult:
-    if not gemini_available():
-        # Fallback: a single block for the whole commitment.
-        return PlanResult(
-            subtasks=[PlannedSubtask(title=commitment.title, effort_minutes=commitment.estimated_effort_minutes)],
-            rationale="Gemini unavailable; single-block plan.",
+    if gemini_available():
+        deadline = commitment.hard_deadline.isoformat() if commitment.hard_deadline else "none"
+        prompt = (
+            f"Commitment: {commitment.title}\n"
+            f"Details: {commitment.description or '(none)'}\n"
+            f"Hard deadline: {deadline}\n"
+            f"Total estimated effort: {commitment.estimated_effort_minutes} minutes\n\n"
+            "Decompose this into subtasks."
         )
-    deadline = commitment.hard_deadline.isoformat() if commitment.hard_deadline else "none"
-    prompt = (
-        f"Commitment: {commitment.title}\n"
-        f"Details: {commitment.description or '(none)'}\n"
-        f"Hard deadline: {deadline}\n"
-        f"Total estimated effort: {commitment.estimated_effort_minutes} minutes\n\n"
-        "Decompose this into subtasks."
+        try:
+            return generate_json(
+                prompt=prompt, response_schema=PlanResult, tier="fast", system_instruction=_SYSTEM
+            )
+        except Exception as exc:  # noqa: BLE001 - rate limit / quota / transient
+            log.warning("Planner decomposition via Gemini failed: %s", exc)
+
+    # Fallback: canned subtasks for the demo, else a single block.
+    from app.demo.canned import canned_subtasks
+
+    canned = canned_subtasks(commitment.source_ref)
+    if canned:
+        log.info("Planner using canned subtasks for '%s'.", commitment.title)
+        return PlanResult(subtasks=canned, rationale="canned demo decomposition")
+    return PlanResult(
+        subtasks=[PlannedSubtask(title=commitment.title, effort_minutes=commitment.estimated_effort_minutes)],
+        rationale="Single-block fallback.",
     )
-    return generate_json(prompt=prompt, response_schema=PlanResult, tier="fast", system_instruction=_SYSTEM)
 
 
 def _topo_order(subtasks: list[PlannedSubtask]) -> list[int]:
